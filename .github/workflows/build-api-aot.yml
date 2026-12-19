@@ -121,22 +121,23 @@ jobs:
           mkdir -p /tmp/docker-dashboard/app
           cp apps/dashboard/openship-dashboard /tmp/docker-dashboard/openship-dashboard
 
-          # 复制 Next.js standalone 产物（包含 server.js 及运行时依赖）
+          # 复制 Next.js standalone 产物（包含 monorepo 结构下的 apps/dashboard/server.js）
           cp -r apps/dashboard/.next/standalone/. /tmp/docker-dashboard/app/
-          # 复制静态资源与 public 目录
-          mkdir -p /tmp/docker-dashboard/app/.next/static
-          cp -r apps/dashboard/.next/static/. /tmp/docker-dashboard/app/.next/static/
+
+          # 把静态资源与 public 目录拷到 apps/dashboard/ 下
+          mkdir -p /tmp/docker-dashboard/app/apps/dashboard/.next/static
+          cp -r apps/dashboard/.next/static/. /tmp/docker-dashboard/app/apps/dashboard/.next/static/
           if [ -d apps/dashboard/public ]; then
-            cp -r apps/dashboard/public /tmp/docker-dashboard/app/public
+            cp -r apps/dashboard/public /tmp/docker-dashboard/app/apps/dashboard/public
           fi
 
-          # 如果是 monorepo 结构，把 apps/dashboard 下的 server.js 等确认出来
-          ls -la /tmp/docker-dashboard/app/
+          # 验证 server.js 位置
+          ls -la /tmp/docker-dashboard/app/apps/dashboard/
 
           cat <<'EOF' > /tmp/docker-dashboard/Dockerfile
           FROM debian:bookworm-slim
           RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
-          WORKDIR /app
+          WORKDIR /app/apps/dashboard
           COPY app/ /app/
           COPY openship-dashboard /usr/local/bin/openship-dashboard
           RUN chmod +x /usr/local/bin/openship-dashboard
