@@ -1,38 +1,148 @@
-name: Build OpenShip API (Bun AOT)
+name: Build & Push OpenShip AOT Images
 
 on:
   workflow_dispatch:
-  push:
-    branches: ["main"]
-    paths:
-      - "apps/api/**"
-      - "packages/**"
-      - "bun.lock"
-      - ".github/workflows/build-api-aot.yml"
-
-permissions:
-  contents: read
-  packages: write
+    inputs:
+      ref:
+        description: "上游 oblien/openship 的分支或 Tag（默认 main）"
+        required: false
+        default: "main"
 
 jobs:
-  build:
+  build-api:
+    name: Build & Push openship-api (Bun AOT)
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+    permissions:
+      contents: read
+      packages: write
 
-      - uses: oven-sh/setup-bun@v2
+    steps:
+      - name: Checkout upstream oblien/openship
+        uses: actions/checkout@v4
         with:
-          bun-version: "1.5.0"
+          repository: oblien/openship
+          ref: ${{ github.event.inputs.ref || 'main' }}
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Cache Bun dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock', 'bun.lockb') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: bun install
 
-      - name: Compile API with Bun AOT
+      - name: Compile openship-api with Bun AOT
         working-directory: apps/api
-        run: bun compile --trim --aot-allow-code-from-disk --asset ../../packages/db/drizzle src/index.ts --outfile openship-api
+        run: |
+          bun compile --trim --aot-allow-code-from-disk --asset ../../packages/db/drizzle src/index.ts --outfile openship-api
+          ls -lh openship-api
 
-      - name: Upload Linux x64 binary artifact
-        uses: actions/upload-artifact@v4
+      - name: Prepare minimal Dockerfile
+        run: |
+          mkdir -p /tmp/docker-api
+          cp apps/api/openship-api /tmp/docker-api/openship-api
+          cat <<'EOF' > /tmp/docker-api/Dockerfile
+          FROM debian:bookworm-slim
+          RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
+          WORKDIR /app
+          COPY openship-api /usr/local/bin/openship-api
+          RUN chmod +x /usr/local/bin/openship-api
+          CMD ["/usr/local/bin/openship-api"]
+          EOF
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
         with:
-          name: openship-api-linux-x64
-          path: apps/api/openship-api
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push api image
+        uses: docker/build-push-action@v6
+        with:
+          context: /tmp/docker-api
+          push: true
+          tags: |
+            ghcr.io/yoohop/openship-api:latest
+            ghcr.io/yoohop/openship-api:sha-${{ github.sha }}
+
+  build-dashboard:
+    name: Build & Push openship-dashboard (Bun AOT)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout upstream oblien/openship
+        uses: actions/checkout@v4
+        with:
+          repository: oblien/openship
+          ref: ${{ github.event.inputs.ref || 'main' }}
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Cache Bun dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock', 'bun.lockb') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: bun install
+
+      - name: Build Next.js dashboard
+        working-directory: apps/dashboard
+        run: bun run build
+
+      - name: Compile openship-dashboard with Bun AOT
+        working-directory: apps/dashboard
+        run: |
+          bun compile --trim --aot-allow-code-from-disk \
+            --asset .next/static \
+            --asset public \
+            standalone-server.mjs \
+            --outfile openship-dashboard
+          ls -lh openship-dashboard
+
+      - name: Prepare minimal Dockerfile
+        run: |
+          mkdir -p /tmp/docker-dashboard
+          cp apps/dashboard/openship-dashboard /tmp/docker-dashboard/openship-dashboard
+          cat <<'EOF' > /tmp/docker-dashboard/Dockerfile
+          FROM debian:bookworm-slim
+          RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
+          WORKDIR /app
+          COPY openship-dashboard /usr/local/bin/openship-dashboard
+          RUN chmod +x /usr/local/bin/openship-dashboard
+          CMD ["/usr/local/bin/openship-dashboard"]
+          EOF
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push dashboard image
+        uses: docker/build-push-action@v6
+        with:
+          context: /tmp/docker-dashboard
+          push: true
+          tags: |
+            ghcr.io/yoohop/openship-dashboard:latest
+            ghcr.io/yoohop/openship-dashboard:sha-${{ github.sha }}
