@@ -6,7 +6,7 @@ OVERRIDE_FILE="${COMPOSE_DIR}/docker-compose.override.yml"
 API_IMAGE="${OPENSHIP_API_AOT_IMAGE:-ghcr.io/yoohop/openship-api:latest}"
 DASHBOARD_IMAGE="${OPENSHIP_DASHBOARD_AOT_IMAGE:-ghcr.io/yoohop/openship-dashboard:latest}"
 INSTALL_PATH="/usr/local/bin/openship-update"
-SCRIPT_RAW_URL="https://raw.githubusercontent.com/yoohop/openship/main/scripts/aot/openship-update.sh"
+SCRIPT_RAW_URL="https://cdn.jsdelivr.net/gh/yoohop/openship@main/scripts/aot/openship-update.sh"
 
 if [ ! -d "$COMPOSE_DIR" ]; then
   echo "错误: 未找到 OpenShip compose 目录: $COMPOSE_DIR"
