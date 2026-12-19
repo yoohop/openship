@@ -17,8 +17,20 @@ fi
 DESIRED_OVERRIDE="services:
   api:
     image: ${API_IMAGE}
+    healthcheck:
+      test: [\"CMD-SHELL\", \"curl -sf http://127.0.0.1:\${API_PORT:-4000}/api/health > /dev/null || exit 1\"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
   dashboard:
-    image: ${DASHBOARD_IMAGE}"
+    image: ${DASHBOARD_IMAGE}
+    healthcheck:
+      test: [\"CMD-SHELL\", \"curl -sf http://127.0.0.1:\${PORT:-3000}/login > /dev/null || exit 1\"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 20s"
 
 echo "[1/4] 检查并写入 docker-compose.override.yml..."
 if [ -f "$OVERRIDE_FILE" ]; then
@@ -28,7 +40,7 @@ if [ -f "$OVERRIDE_FILE" ]; then
     cp "$OVERRIDE_FILE" "$BACKUP_FILE"
     echo "      已备份原有 override 文件至: $BACKUP_FILE"
     printf '%s\n' "$DESIRED_OVERRIDE" > "$OVERRIDE_FILE"
-    echo "      已更新为 AOT 双服务镜像配置。"
+    echo "      已更新为 AOT 双服务镜像及 curl healthcheck 配置。"
   else
     echo "      docker-compose.override.yml 已是最新 AOT 配置，跳过写入。"
   fi
