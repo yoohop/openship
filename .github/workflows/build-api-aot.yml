@@ -112,20 +112,32 @@ jobs:
         working-directory: apps/dashboard
         run: |
           bun compile --trim --aot-allow-code-from-disk \
-            --asset .next/static \
-            --asset public \
             standalone-server.mjs \
             --outfile openship-dashboard
           ls -lh openship-dashboard
 
-      - name: Prepare minimal Dockerfile
+      - name: Prepare Dockerfile with Next.js standalone files
         run: |
-          mkdir -p /tmp/docker-dashboard
+          mkdir -p /tmp/docker-dashboard/app
           cp apps/dashboard/openship-dashboard /tmp/docker-dashboard/openship-dashboard
+
+          # 复制 Next.js standalone 产物（包含 server.js 及运行时依赖）
+          cp -r apps/dashboard/.next/standalone/. /tmp/docker-dashboard/app/
+          # 复制静态资源与 public 目录
+          mkdir -p /tmp/docker-dashboard/app/.next/static
+          cp -r apps/dashboard/.next/static/. /tmp/docker-dashboard/app/.next/static/
+          if [ -d apps/dashboard/public ]; then
+            cp -r apps/dashboard/public /tmp/docker-dashboard/app/public
+          fi
+
+          # 如果是 monorepo 结构，把 apps/dashboard 下的 server.js 等确认出来
+          ls -la /tmp/docker-dashboard/app/
+
           cat <<'EOF' > /tmp/docker-dashboard/Dockerfile
           FROM debian:bookworm-slim
           RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
           WORKDIR /app
+          COPY app/ /app/
           COPY openship-dashboard /usr/local/bin/openship-dashboard
           RUN chmod +x /usr/local/bin/openship-dashboard
           CMD ["/usr/local/bin/openship-dashboard"]
