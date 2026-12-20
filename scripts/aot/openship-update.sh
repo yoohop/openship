@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SCRIPT_VERSION="2026-12-20-dashboard-aot-v2"
+SCRIPT_VERSION="2026-12-20-dashboard-aot-v4"
 COMPOSE_DIR="${COMPOSE_DIR:-/root/.openship/compose}"
 OVERRIDE_FILE="${COMPOSE_DIR}/docker-compose.override.yml"
 API_IMAGE="${OPENSHIP_API_AOT_IMAGE:-ghcr.io/yoohop/openship-api:latest}"
@@ -18,8 +18,12 @@ fi
 DESIRED_OVERRIDE="services:
   api:
     image: ${API_IMAGE}
+    mem_reservation: 128m
+    mem_limit: 512m
+    environment:
+      BUN_OPTIONS: \"--smol\"
     healthcheck:
-      test: [\"CMD-SHELL\", \"curl -sf http://127.0.0.1:\${API_PORT:-4000}/api/health > /dev/null || exit 1\"]
+      test: [\"CMD-SHELL\", \"curl -sf http://127.0.0.1:\$\${PORT:-4000}/api/health > /dev/null || exit 1\"]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -27,7 +31,7 @@ DESIRED_OVERRIDE="services:
   dashboard:
     image: ${DASHBOARD_IMAGE}
     healthcheck:
-      test: [\"CMD-SHELL\", \"curl -sf http://127.0.0.1:\${DASHBOARD_PORT:-3001}/login > /dev/null || exit 1\"]
+      test: [\"CMD-SHELL\", \"curl -sf http://127.0.0.1:\$\${PORT:-3001}/login > /dev/null || exit 1\"]
       interval: 15s
       timeout: 5s
       retries: 8
