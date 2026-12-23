@@ -19,10 +19,9 @@ export function emailMarkdown(pricing: CloudPricing): string {
       "- **Sending API:** send transactional email from your app through a verified domain, with a send-only API key per domain. No inboxes.",
       "- **Shared mailboxes:** inboxes hosted by OpenShip, with webmail, IMAP, aliases and forwarding. The Sending API is included.",
       "- **Dedicated mail server:** a new private VM for your inboxes, with the Sending API included. Mailboxes are limited by the VM's storage, not by a mailbox count.",
-      "- **Mail with paid Cloud compute:** every paid OpenShip Cloud plan includes mailboxes and a monthly sending allowance on one domain.",
       "- **Self-hosted:** free under Apache 2.0. OpenShip installs and manages a mail server with webmail on your own server, sending directly or through an SMTP relay.",
       "",
-      "Every plan has one monthly sending allowance. Each address in `to`, `cc` and `bcc` uses 1 send plus 10 extra sends per MB of attachments, rounded up.",
+      "Every Mail plan has one monthly sending allowance. Each address in `to`, `cc` and `bcc` uses 1 send plus 10 extra sends per MB of attachments, rounded up.",
     ].join("\n"),
   ];
 
@@ -86,24 +85,6 @@ export function emailMarkdown(pricing: CloudPricing): string {
     sections.push(`## Prices\n\nCurrent OpenShip Mail prices are listed at ${SITE_URL}/email.`);
   }
 
-  const withMail = pricing.tiers.filter((plan) => plan.includedMail);
-  if (withMail.length > 0) {
-    sections.push(
-      [
-        "## Mail included with paid Cloud compute",
-        "",
-        "One domain you own. The workspace gets the allowance of its highest paid Cloud plan.",
-        "",
-        "| Cloud plan | Monthly | Mailboxes | Storage | Sends/month | Recipients/min |",
-        "| --- | --- | --- | --- | --- | --- |",
-        ...withMail.map(
-          (plan) =>
-            `| ${plan.name} | ${money(plan.price.monthly)} | ${count(plan.includedMail!.mailboxes)} | ${gb(plan.includedMail!.storageMB)} | ${count(plan.includedMail!.recipients)} | ${rate(plan.includedMail!)} |`,
-        ),
-      ].join("\n"),
-    );
-  }
-
   sections.push(
     [
       "## Send email from your app",
@@ -116,7 +97,7 @@ export function emailMarkdown(pricing: CloudPricing): string {
       "```",
       "",
       "Send from `from` to `to` with a `subject`, `text` or `html`, and an `idempotencyKey`. Transactional mail accepts up to 50 recipients across `to`, `cc` and `bcc`. Optional fields include `fromName`, `replyTo`, `metadata`, `attachments`, `inReplyTo` and `references`. The API doesn't accept arbitrary headers, scheduled sending, templates or batch requests, and has no delivery webhooks.",
-      "Approved workspaces can send [one-click list mail](https://openship.io/docs/api/mail#one-click-unsubscribe) to one subscriber per request with `category` set to `marketing`, a personal `unsubscribeUrl` and an optional `listId`.",
+      "OpenShip Cloud enables newsletters automatically for active plans with a verified sender ready to send. Send [one-click list mail](https://openship.io/docs/api/mail#one-click-unsubscribe) to one subscriber per request with `category` set to `marketing`, a personal `unsubscribeUrl` and an optional `listId`.",
       "",
       `- [Mail API](${SITE_URL}/docs/api/mail.md): fields, errors, sending limits and the TypeScript SDK.`,
       `- [Switch from Resend](${SITE_URL}/docs/guides/email-webmail/switch-from-resend.md): field mapping, side-by-side code and a dated price comparison at each volume.`,
@@ -139,6 +120,7 @@ export function emailMarkdown(pricing: CloudPricing): string {
       "## More",
       "",
       `- [Email & webmail guide](${SITE_URL}/docs/guides/email-webmail.md): run your own mail server, DNS and webmail.`,
+      `- [Email newsletters and campaigns](${SITE_URL}/docs/guides/email-webmail/newsletters.md) covers subscriber groups, scheduling, the sending queue and unsubscribe links.`,
       `- [Emails dashboard](${SITE_URL}/docs/dashboard/emails.md): sending domains, keys, usage and mail-server administration.`,
       `- [Mail feature](${SITE_URL}/features/mail.md): OpenShip Mail in the product catalog.`,
       `- [Pricing](${SITE_URL}/pricing.md): OpenShip Cloud compute plans.`,

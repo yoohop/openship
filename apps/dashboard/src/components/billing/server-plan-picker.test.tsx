@@ -2,7 +2,7 @@
 import { act, StrictMode, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PRICING, pricingUi, resolvePlan, type CustomServerResources, type PlanTierId } from "@repo/core";
+import { managementPricing, PRICING, pricingUi, resolvePlan, type CustomServerResources, type PlanTierId } from "@repo/core";
 import type { ManagementState, BillingCustomQuote, BillingSubscription, CloudWorkspaceSummary } from "@repo/contracts";
 import { I18nProvider } from "@/components/i18n-provider";
 import { PlatformProvider } from "@/context/PlatformContext";
@@ -138,12 +138,32 @@ describe("Manage purchase tab", () => {
     await click(copy.purchase.manage);
     expect(panel().hidden).toBe(false);
     expect(panel().textContent).toContain("$5/mo");
-    expect(panel().textContent).toContain("2 connected servers");
+    expect(panel().textContent).toContain("3 connected servers");
     expect(host.querySelector("h1")?.textContent).toBe(copy.purchase.manage);
+    expect(panel().textContent).not.toContain("OpenShip Manage");
     expect(h.get.mock.calls.filter(([path]) => path === "/billing/manage")).toHaveLength(1);
     expect(h.create).not.toHaveBeenCalled();
     expect(h.post).not.toHaveBeenCalled();
     expect(sidebarState()).toBe("expanded");
+  });
+
+  it("switches the Manage interval from the product tabs without leaking controls across products", async () => {
+    management.pricing = managementPricing(true);
+    await render(billing());
+    await click(copy.purchase.manage);
+    const bar = host.querySelector('[role="tablist"]')!.closest("fieldset")!;
+    const yearly = buttons(copy.pricing.annual);
+    expect(yearly).toHaveLength(1);
+    expect(bar.contains(yearly[0]!)).toBe(true);
+    expect(yearly[0]!.textContent).toContain("Save 17%");
+    await click(copy.pricing.annual);
+    expect(panel().textContent).toContain("$50/year");
+    await click(copy.pricing.monthly);
+    expect(panel().textContent).toContain("$5/mo");
+    await click(copy.purchase.monthly);
+    expect(bar.querySelector('[role="group"]')).toBeNull();
+    expect(host.querySelector("header")?.contains(buttons(copy.custom.name)[0]!)).toBe(true);
+    expect(h.post).not.toHaveBeenCalled();
   });
 
   it("preserves Custom input and hides Cloud controls while Manage is open", async () => {
@@ -152,9 +172,9 @@ describe("Manage purchase tab", () => {
     await click(copy.custom.name); await flushQuote();
     await edit(input(copy.custom.cpu)!, "3"); await flushQuote();
     await click(copy.purchase.manage);
-    expect(buttons(copy.custom.name)[0]?.closest("[hidden]")).not.toBeNull();
+    expect(buttons(copy.custom.name)).toHaveLength(0);
     expect(input(copy.custom.cpu)?.closest("[hidden]")).not.toBeNull();
-    await click(copy.purchase.monthly);
+    await click(copy.managementPlans.computeAction);
     expect(panel().hidden).toBe(true);
     expect(input(copy.custom.cpu)?.value).toBe("3");
     expect(buttons(copy.custom.name)[0]?.closest("[hidden]")).toBeNull();
@@ -166,7 +186,7 @@ describe("Manage purchase tab", () => {
     h.post.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
     await click("Continue to checkout");
     expect(h.post).toHaveBeenCalledExactlyOnceWith("/billing/manage/checkout", {
-      servers: 2, plan: "basic", idempotencyKey: expect.any(String),
+      servers: 3, plan: "basic", idempotencyKey: expect.any(String),
     });
     expect(buttons(copy.purchase.monthly)[0]?.closest("fieldset")?.disabled).toBe(true);
     expect(h.create).not.toHaveBeenCalled();
@@ -235,7 +255,7 @@ describe("referral checkout handoff", () => {
     const card = (name: string) => host.querySelector(`article[aria-label="${name}"]`)!;
     expect(card("Hobby").querySelector("s")).toBeNull();
     await click("Yearly");
-    expect(card("Hobby").querySelector(".text-2xl")?.textContent).toBe("$108");
+    expect(card("Hobby").querySelector("[data-plan-price]")?.textContent).toBe("$108");
     expect(card("Hobby").querySelector("s")?.textContent).toBe("$120");
     expect(card("Starter").querySelector("s")).toBeNull();
     await click("Monthly");
@@ -244,7 +264,7 @@ describe("referral checkout handoff", () => {
     expect(card("Hobby").querySelector("s")?.textContent).toBe("$120");
     await click(baseDictionary.referrals.remove);
     expect(card("Hobby").querySelector("s")).toBeNull();
-    expect(card("Hobby").querySelector(".text-2xl")?.textContent).toBe("$120");
+    expect(card("Hobby").querySelector("[data-plan-price]")?.textContent).toBe("$120");
     expect(h.post).not.toHaveBeenCalled();
   });
 
@@ -292,17 +312,17 @@ describe("annual Cloud purchases", () => {
   it("defaults to monthly, shows full yearly prices with savings, and submits the selected interval", async () => {
     await render(purchase());
     expect(buttons(copy.pricing.monthly)[0]?.getAttribute("aria-pressed")).toBe("true");
-    expect(host.querySelector("article .text-2xl")?.textContent).toBe("$12");
+    expect(host.querySelector("article [data-plan-price]")?.textContent).toBe("$12");
     expect(buttons(copy.pricing.annual)[0]?.textContent).toContain("Save 17%");
     await click(copy.pricing.annual);
-    expect(host.querySelector("article .text-2xl")?.textContent).toBe("$120");
+    expect(host.querySelector("article [data-plan-price]")?.textContent).toBe("$120");
     expect(host.querySelector("article")?.textContent).toContain(pricingUi("en").perYear);
     expect(host.querySelector("article")?.textContent).toContain("$10/mo, billed yearly");
     // The big price keeps its yearly suffix; only the note gives the per-month equivalent.
-    expect(host.querySelector("article .text-2xl")?.nextElementSibling?.textContent).toBe(pricingUi("en").perYear);
+    expect(host.querySelector("article [data-plan-price]")?.nextElementSibling?.textContent).toBe(pricingUi("en").perYear);
     expect(host.querySelector("article")?.textContent).not.toContain("$120 billed yearly");
     await click(copy.pricing.monthly);
-    expect(host.querySelector("article .text-2xl")?.textContent).toBe("$12");
+    expect(host.querySelector("article [data-plan-price]")?.textContent).toBe("$12");
     expect(host.querySelector("article")?.textContent).not.toContain("billed yearly");
     await click(copy.pricing.annual);
     await click("Choose Hobby");
@@ -317,7 +337,7 @@ describe("annual Cloud purchases", () => {
     expect(host.querySelector('form button[type="submit"]')?.hasAttribute("disabled")).toBe(true);
     expect(h.post).not.toHaveBeenCalled();
     await flushQuote();
-    expect(host.querySelector("aside .text-3xl")?.textContent).toBe("$1188");
+    expect(host.querySelector("aside .text-3xl")?.textContent).toBe("$1,188");
     expect(host.querySelector("aside")?.textContent).toContain(copy.custom.yearlyTotal);
     expect(host.querySelector("aside")?.textContent).toContain(pricingUi("en").perYear);
     expect(host.querySelector("aside")?.textContent).toContain("Save 17%");
@@ -524,6 +544,7 @@ describe("buying another managed server", () => {
     const dialog = document.querySelector('[role="dialog"]')!;
     expect([...dialog.querySelectorAll("article h3")].map(heading => heading.textContent)).toEqual(["Hobby", "Starter", "Pro", "Scale"]);
     expect(dialog.querySelector("header h2")?.textContent).toBe(copy.workspaces.create);
+    expect(dialog.closest('[data-modal-surface="frosted"]')).toBeTruthy();
     expect(h.create).not.toHaveBeenCalled(); expect(h.post).not.toHaveBeenCalled();
     await act(async () => dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     expect(document.querySelector('[role="dialog"]')).toBeNull();
@@ -568,6 +589,17 @@ describe("buying another managed server", () => {
     expect(h.post).toHaveBeenCalledOnce();
     await click("Choose Hobby");
     expect(h.post).toHaveBeenCalledOnce();
+  });
+
+  it("ignores retired mail offers in cached Compute catalogs", async () => {
+    const includedMail = { recipients: 3000, recipientsPerMinute: 60, mailboxes: 3, domains: 1 };
+    h.get.mockResolvedValue({ data: { ...catalog.data, plans: plans.map(plan => ({ ...plan, includedMail })) } });
+    await render(<ModalProvider><AddServerFromProject /></ModalProvider>);
+    await click("Add a destination");
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog?.querySelectorAll("article h3")).toHaveLength(4);
+    expect(dialog?.textContent).not.toMatch(/Free email|sends\/mo|mailboxes|recipients\/min/);
+    expect(h.create).not.toHaveBeenCalled();
   });
 
   it("reopens an existing unpaid purchase without creating another Cloud space", async () => {
