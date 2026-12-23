@@ -47,14 +47,19 @@ jobs:
 
       - name: Prepare minimal Dockerfile
         run: |
-          mkdir -p /tmp/docker-api
+          mkdir -p /tmp/docker-api/apps/email
           cp apps/api/openship-api /tmp/docker-api/openship-api
+          if [ -d apps/email/engine ]; then
+            cp -r apps/email/engine /tmp/docker-api/apps/email/engine
+          fi
           cat <<'EOF' > /tmp/docker-api/Dockerfile
           FROM debian:bookworm-slim
-          RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
+          RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git openssh-client rsync util-linux && rm -rf /var/lib/apt/lists/*
           WORKDIR /app
           COPY openship-api /usr/local/bin/openship-api
+          COPY apps/email/ /app/apps/email/
           RUN chmod +x /usr/local/bin/openship-api
+          ENV NODE_ENV=production
           CMD ["/usr/local/bin/openship-api"]
           EOF
 
